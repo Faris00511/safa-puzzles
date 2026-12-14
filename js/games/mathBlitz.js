@@ -332,8 +332,12 @@ export function mountMathBlitz(container) {
 
   function onKeyDown(e) {
     if (state.phase !== 'playing') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (state.inputMode === 'choices') {
-      const idx = ['1', '2', '3', '4'].indexOf(e.key);
+      let idx = ['1', '2', '3', '4'].indexOf(e.key);
+      if (idx === -1) idx = ['١', '٢', '٣', '٤'].indexOf(e.key);
+      if (idx === -1) idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+      if (idx === -1) idx = ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4'].indexOf(e.code);
       if (idx !== -1 && state.current?.options[idx] !== undefined) {
         const btn = container.querySelectorAll('.math-option-btn')[idx];
         submitAnswer(state.current.options[idx], btn);

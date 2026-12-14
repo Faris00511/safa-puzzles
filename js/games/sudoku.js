@@ -331,28 +331,53 @@ export function mountSudoku(container) {
     render();
   }
 
+  function parseKeyDigit(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return null;
+    const k = e.key || '';
+    if (k >= '1' && k <= '9') return Number(k);
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+    const arIdx = arabicDigits.indexOf(k);
+    if (arIdx >= 1 && arIdx <= 9) return arIdx;
+    const faIdx = persianDigits.indexOf(k);
+    if (faIdx >= 1 && faIdx <= 9) return faIdx;
+
+    const code = e.code || '';
+    if (/^Digit[1-9]$/.test(code)) return Number(code.slice(5));
+    if (/^Numpad[1-9]$/.test(code)) return Number(code.slice(6));
+    return null;
+  }
+
   function onKeyDown(e) {
     if (state.completed) return;
     if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
 
-    if (e.key >= '1' && e.key <= '9') {
+    const digit = parseKeyDigit(e);
+    if (digit !== null) {
       e.preventDefault();
-      enterDigit(Number(e.key));
+      enterDigit(digit);
       return;
     }
-    if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+    if (
+      e.key === 'Backspace' ||
+      e.key === 'Delete' ||
+      e.key === '0' ||
+      e.key === '٠' ||
+      e.key === '۰' ||
+      (!e.metaKey && !e.ctrlKey && (e.code === 'Digit0' || e.code === 'Numpad0'))
+    ) {
       e.preventDefault();
       eraseCell();
       return;
     }
-    if (e.key.toLowerCase() === 'n') {
+    if (!e.metaKey && !e.ctrlKey && (e.key.toLowerCase() === 'n' || e.code === 'KeyN')) {
       e.preventDefault();
       state.notesMode = !state.notesMode;
       sound.click();
       render();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'z' || e.code === 'KeyZ')) {
       e.preventDefault();
       undo();
       return;
