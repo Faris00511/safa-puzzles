@@ -358,9 +358,9 @@ function openSyncModal() {
         <label for="sync-import-input" style="display:block;font-size:0.84rem;font-weight:700;margin-bottom:6px;">
           أو استيراد تقدم من جهاز آخر:
         </label>
-        <div style="display:flex;gap:8px;">
-          <input id="sync-import-input" class="sync-input" type="text" placeholder="الصق رابط النقل أو الكود هنا..." />
-          <button id="btn-do-import" class="btn btn-sm btn-cobalt">استيراد</button>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <textarea id="sync-import-input" class="sync-input" rows="3" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="الصق كود النقل أو الرابط هنا..."></textarea>
+          <button id="btn-do-import" class="btn btn-cobalt">استيراد التقدم الآن</button>
         </div>
       </div>
     </div>

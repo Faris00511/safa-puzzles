@@ -257,14 +257,20 @@ class Store {
   }
 
   exportSyncCode() {
-    const clone = structuredClone(this.state);
-    // Compact empty Sudoku notes arrays to keep URL short
-    if (clone.savedSudoku && Array.isArray(clone.savedSudoku.notes)) {
-      const compactNotes = {};
-      clone.savedSudoku.notes.forEach((arr, idx) => {
-        if (arr && arr.length > 0) compactNotes[idx] = arr;
-      });
-      clone.savedSudoku.notes = compactNotes;
+    const clone = JSON.parse(JSON.stringify(this.state));
+    // Compact Sudoku arrays (81-char strings) and omit empty notes so code is tiny & paste-safe on iOS
+    if (clone.savedSudoku) {
+      const s = clone.savedSudoku;
+      if (Array.isArray(s.puzzle)) s.puzzle = s.puzzle.join('');
+      if (Array.isArray(s.solution)) s.solution = s.solution.join('');
+      if (Array.isArray(s.board)) s.board = s.board.join('');
+      if (Array.isArray(s.notes)) {
+        const compactNotes = {};
+        s.notes.forEach((arr, idx) => {
+          if (arr && arr.length > 0) compactNotes[idx] = arr;
+        });
+        s.notes = compactNotes;
+      }
     }
     const json = JSON.stringify(clone);
     const bytes = new TextEncoder().encode(json);
@@ -280,6 +286,10 @@ class Store {
       if (idx !== -1) {
         token = token.slice(idx + 6).split('&')[0];
       }
+      // Strip any spaces, newlines, or invisible iOS/Arabic directional characters
+      token = token.replace(/[^A-Za-z0-9\-_+=]/g, '');
+      if (!token) return false;
+
       token = token.replace(/-/g, '+').replace(/_/g, '/');
       while (token.length % 4 !== 0) token += '=';
       const bin = atob(token);
@@ -288,14 +298,26 @@ class Store {
       const json = new TextDecoder().decode(bytes);
       const parsed = JSON.parse(json);
 
-      // Expand compacted Sudoku notes back into 81-length array
-      if (parsed.savedSudoku && parsed.savedSudoku.notes && !Array.isArray(parsed.savedSudoku.notes)) {
-        const expanded = Array.from({ length: 81 }, () => []);
-        for (const [k, v] of Object.entries(parsed.savedSudoku.notes)) {
-          const pos = Number(k);
-          if (pos >= 0 && pos < 81 && Array.isArray(v)) expanded[pos] = v;
+      // Expand compacted Sudoku strings & notes back to arrays
+      if (parsed.savedSudoku) {
+        const s = parsed.savedSudoku;
+        if (typeof s.puzzle === 'string' && s.puzzle.length === 81) {
+          s.puzzle = s.puzzle.split('').map(Number);
         }
-        parsed.savedSudoku.notes = expanded;
+        if (typeof s.solution === 'string' && s.solution.length === 81) {
+          s.solution = s.solution.split('').map(Number);
+        }
+        if (typeof s.board === 'string' && s.board.length === 81) {
+          s.board = s.board.split('').map(Number);
+        }
+        if (s.notes && !Array.isArray(s.notes)) {
+          const expanded = Array.from({ length: 81 }, () => []);
+          for (const [k, v] of Object.entries(s.notes)) {
+            const pos = Number(k);
+            if (pos >= 0 && pos < 81 && Array.isArray(v)) expanded[pos] = v;
+          }
+          s.notes = expanded;
+        }
       }
 
       this.state = mergeParsedState(parsed);
