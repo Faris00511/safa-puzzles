@@ -1,4 +1,4 @@
-import { store } from './store.js';
+import { store, showToast } from './store.js';
 import { sound } from './sound.js';
 import { mountMathBlitz } from './games/mathBlitz.js';
 import { mountSpotDifference } from './games/spotDifference.js';
@@ -24,9 +24,11 @@ function renderHome(container) {
   const circumference = 2 * Math.PI * 50;
   const dashOffset = circumference * (1 - real.overallScore / 100);
 
-  const mathDetail = s.stats.mathSessions > 0
+  const mathDetail = s.stats.mathTotalAnswered > 0
     ? `${s.stats.mathBestPerMin || real.mathSpeedPerMin || 0} مسألة/دقيقة · دقة ${real.mathAccuracy ?? 0}%`
-    : 'لم تُلعب بعد';
+    : s.stats.mathBestScore > 0
+      ? `أفضل نتيجة ${s.stats.mathBestScore} نقطة`
+      : 'لم تُلعب بعد';
   const spotDetail = s.stats.spotRoundsCleared > 0
     ? `${s.stats.spotRoundsCleared} لوحات · أسرع وقت ${formatShortTime(s.stats.spotBestSeconds)}`
     : 'لم تُلعب بعد';
@@ -85,7 +87,10 @@ function renderHome(container) {
             <h2>إحصائياتك الحقيقية</h2>
             <p>أرقام فعلية تُسجَّل بعد كل تمرين تنهيه</p>
           </div>
-          <span class="tag tag-emerald"><span class="mono">${real.totalCompleted}</span> تمرين</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="tag tag-emerald"><span class="mono">${real.totalCompleted}</span> تمرين</span>
+            <button id="btn-open-sync" class="btn btn-sm" title="نقل التقدم بين الماك والجوال">نقل التقدم ⇄</button>
+          </div>
         </div>
 
         <div class="clarity-gauge-wrap">
@@ -321,8 +326,109 @@ function navigate(route, updateHash = true) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+const PUBLIC_BASE_URL = 'https://faris00511.github.io/safa-puzzles/';
+
+function openSyncModal() {
+  document.getElementById('sync-modal-overlay')?.remove();
+  const code = store.exportSyncCode();
+  const baseUrl = window.location.protocol.startsWith('http') && !['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? `${window.location.origin}${window.location.pathname}`
+    : PUBLIC_BASE_URL;
+  const syncUrl = `${baseUrl}#sync=${code}`;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'sync-modal-overlay';
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="card modal-box" role="dialog" aria-modal="true" aria-label="نقل التقدم بين الأجهزة">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="font-family:var(--font-display);margin:0;font-size:1.25rem;">نقل التقدم بين الماك والجوال</h3>
+        <button id="btn-close-sync" class="btn btn-ghost btn-sm" aria-label="إغلاق">✕</button>
+      </div>
+      <p style="font-size:0.88rem;color:var(--ink-muted);margin:0 0 16px;">
+        انسخ رابط النقل وأرسله لجهازك الآخر (عبر AirDrop أو واتساب أو الملاحظات)، وبمجرد فتحه سينتقل كامل تقدمك وإحصائياتك ولوحة السودوكو المحفوظة فوراً.
+      </p>
+
+      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px;">
+        <button id="btn-copy-sync-link" class="btn btn-primary">نسخ رابط النقل الفوري (للجوال / الماك)</button>
+        <button id="btn-copy-sync-code" class="btn btn-sm">نسخ كود النقل فقط</button>
+      </div>
+
+      <div style="border-top:1px dashed var(--border-soft);padding-top:14px;">
+        <label for="sync-import-input" style="display:block;font-size:0.84rem;font-weight:700;margin-bottom:6px;">
+          أو استيراد تقدم من جهاز آخر:
+        </label>
+        <div style="display:flex;gap:8px;">
+          <input id="sync-import-input" class="sync-input" type="text" placeholder="الصق رابط النقل أو الكود هنا..." />
+          <button id="btn-do-import" class="btn btn-sm btn-cobalt">استيراد</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  const close = () => overlay.remove();
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) close();
+  });
+  overlay.querySelector('#btn-close-sync')?.addEventListener('click', close);
+
+  overlay.querySelector('#btn-copy-sync-link')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(syncUrl);
+      sound.correct();
+      showToast('تم نسخ رابط النقل! افتحه في جهازك الآخر');
+    } catch {
+      prompt('انسخ هذا الرابط وافتحه على جهازك الآخر:', syncUrl);
+    }
+  });
+
+  overlay.querySelector('#btn-copy-sync-code')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      sound.correct();
+      showToast('تم نسخ كود النقل!');
+    } catch {
+      prompt('انسخ هذا الكود:', code);
+    }
+  });
+
+  overlay.querySelector('#btn-do-import')?.addEventListener('click', () => {
+    const val = overlay.querySelector('#sync-import-input')?.value || '';
+    if (store.importSyncCode(val)) {
+      sound.win();
+      showToast('✓ تم استيراد تقدمك بنجاح!');
+      close();
+      syncChrome();
+      navigate('home');
+    } else {
+      sound.wrong();
+      showToast('الكود غير صحيح — تأكد من نسخه كاملاً');
+    }
+  });
+}
+
+function handleSyncHashIfPresent() {
+  if (window.location.hash.startsWith('#sync=')) {
+    const ok = store.importSyncCode(window.location.hash);
+    window.history.replaceState(null, '', '#home');
+    if (ok) {
+      syncChrome();
+      showToast('✓ تم نقل تقدمك بنجاح إلى هذا الجهاز!');
+      return true;
+    }
+  }
+  return false;
+}
+
 // Global delegated click for any [data-nav] button
 document.addEventListener('click', (e) => {
+  if (e.target.closest('#btn-open-sync')) {
+    sound.click();
+    openSyncModal();
+    return;
+  }
   const navBtn = e.target.closest('[data-nav]');
   if (navBtn) {
     sound.click();
@@ -350,6 +456,10 @@ store.subscribe(() => {
 });
 
 window.addEventListener('hashchange', () => {
+  if (handleSyncHashIfPresent()) {
+    navigate('home', false);
+    return;
+  }
   const hashRoute = window.location.hash.replace('#', '') || 'home';
   if (hashRoute !== currentRoute) {
     navigate(hashRoute, false);
@@ -357,7 +467,8 @@ window.addEventListener('hashchange', () => {
 });
 
 // Boot
-const initialRoute = window.location.hash.replace('#', '') || 'home';
+const importedFromHash = handleSyncHashIfPresent();
+const initialRoute = importedFromHash ? 'home' : (window.location.hash.replace('#', '') || 'home');
 syncChrome();
 navigate(initialRoute, false);
 

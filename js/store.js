@@ -256,6 +256,56 @@ class Store {
     this._save();
   }
 
+  exportSyncCode() {
+    const clone = structuredClone(this.state);
+    // Compact empty Sudoku notes arrays to keep URL short
+    if (clone.savedSudoku && Array.isArray(clone.savedSudoku.notes)) {
+      const compactNotes = {};
+      clone.savedSudoku.notes.forEach((arr, idx) => {
+        if (arr && arr.length > 0) compactNotes[idx] = arr;
+      });
+      clone.savedSudoku.notes = compactNotes;
+    }
+    const json = JSON.stringify(clone);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  importSyncCode(rawInput) {
+    try {
+      let token = String(rawInput || '').trim();
+      const idx = token.indexOf('#sync=');
+      if (idx !== -1) {
+        token = token.slice(idx + 6).split('&')[0];
+      }
+      token = token.replace(/-/g, '+').replace(/_/g, '/');
+      while (token.length % 4 !== 0) token += '=';
+      const bin = atob(token);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const json = new TextDecoder().decode(bytes);
+      const parsed = JSON.parse(json);
+
+      // Expand compacted Sudoku notes back into 81-length array
+      if (parsed.savedSudoku && parsed.savedSudoku.notes && !Array.isArray(parsed.savedSudoku.notes)) {
+        const expanded = Array.from({ length: 81 }, () => []);
+        for (const [k, v] of Object.entries(parsed.savedSudoku.notes)) {
+          const pos = Number(k);
+          if (pos >= 0 && pos < 81 && Array.isArray(v)) expanded[pos] = v;
+        }
+        parsed.savedSudoku.notes = expanded;
+      }
+
+      this.state = mergeParsedState(parsed);
+      this._save(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   getRealStats() {
     const st = this.state.stats;
     const mathAccuracy =
